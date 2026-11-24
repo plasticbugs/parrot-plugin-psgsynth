@@ -39,8 +39,8 @@ pico_sdk_init()
 
 # The same source makes the same file, whenever it's built: the compiler's
 # __DATE__ and __TIME__ (the build date in the binary info) come from
-# SOURCE_DATE_EPOCH, fixed here at 2026-11-21 12:00:00 UTC.
-set(BUILD_EPOCH 1795262400)
+# SOURCE_DATE_EPOCH, fixed here at 2026-11-24 12:00:00 UTC.
+set(BUILD_EPOCH 1795521600)
 set(CMAKE_C_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 set(CMAKE_CXX_COMPILER_LAUNCHER ${CMAKE_COMMAND} -E env SOURCE_DATE_EPOCH=${BUILD_EPOCH})
 
@@ -98,7 +98,7 @@ set(MKCVP ${PARROTCART_SDK}/sdplayer/mkcvp.py)
 add_custom_command(
     OUTPUT ${GEN}/PSGSYNTH.CVP
     COMMAND python3 ${MKCVP} ${GEN}/psgsynth.uf2 ${GEN}/PSGSYNTH.CVP
-            --id parrotcart.psgsynth --name "PSG Synth" --version 1.0.1 --by "Parrot Cart"
+            --id parrotcart.psgsynth --name "PSG Synth" --version 1.0.2 --by "Parrot Cart"
             --uses usb-host --icon ${SYNTH_ICON} --readme ${SYNTH_README}
     DEPENDS psgsynth ${MKCVP} ${PARROTCART_SDK}/sdk/cvreadme.py ${SYNTH_ICON} ${SYNTH_README}
     COMMENT "Plugin file PSGSYNTH.CVP"

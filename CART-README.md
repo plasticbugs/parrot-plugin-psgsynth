@@ -4,7 +4,7 @@ This plugin turns the ColecoVision's sound chip into a small synth that you play
 
 ## Setup
 
-Copy `PSGSYNTH.CVP` into the `/PLUGINS` folder on the card. Start PSG Synth from the Plugins page in the menu.
+Copy `PSGSYNTH.CVP` into the `/PLUGINS` folder on the card. Start PSG Synth from Apps on the menu's Home page.
 
 The cart can't power a keyboard. Plug the keyboard into a USB-C hub with its charger plugged in, or into a powered USB-A hub on an adapter. Then plug the hub into the cart.
 
@@ -18,7 +18,7 @@ On the ColecoVision controller:
 - Keypad # opens the info page, with the USB details and the controls. Press it again to go back.
 - Push the joystick up or down to change the tempo by 1. Hold it to keep going.
 - Push the joystick right or left to change the tempo by 10.
-- Press RESET on the console to go back to the menu.
+- Press RESET on the console to go back to the menu, or hold both fire buttons and \* on controller 1 for 2 seconds.
 
 On the MIDI keyboard:
 

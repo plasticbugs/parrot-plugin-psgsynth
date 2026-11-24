@@ -32,7 +32,8 @@
 //              switches to handoff.asm inside that read; the console parks
 //              in its own RAM, and the cart reboots into sdplayer, whose
 //              loader the parked console then boots. Turning the console off
-//              reboots into sdplayer too.
+//              reboots into sdplayer too. Both fire buttons and * held for 2
+//              seconds go back the same way (home_report).
 //
 // The header is always 55 AA: the cart is already running whenever the
 // console reads it, so the BIOS's first read is always answered (see
@@ -66,6 +67,7 @@
 #if PSG_SYNTH_CHAINED
 #include "handoff.h"
 #include "../sdplayer/htrace.h"
+#include "../sdk/cvhome.h"
 #endif
 #include "screen.h"
 #include "synth.h"
@@ -464,6 +466,35 @@ static void screen_task(uint32_t t) {
     mailbox_publish();
 }
 
+#if PSG_SYNTH_CHAINED
+// ---- back to the menu from the controllers -----------------------------------
+// Both fire buttons and * on controller 1 held for 2 seconds (cvhome.h, as in
+// the SDK's kernels; PSG Synth has its own kernel, so it does this itself).
+// RST 0 ($C7) goes over the kernel's NMI vector ($8021): at the next vertical
+// blank the BIOS's $0066 jumps there and restarts, and its header read is
+// RESET to serve() (on_header), which takes the console to the menu as the
+// RESET button does. If no NMI takes it, every byte of the image but its
+// 55 AA becomes RST 0 CVHOME_FORCE_US later.
+static cvhome_t home;
+static uint32_t home_at;                    // when the RST 0 went in (0: not yet)
+static bool home_forced;
+
+// one report of the joystick or the keypad (pad.raw: as read, low = pressed)
+static void home_report(uint32_t t) {
+    if (home_at) return;
+    bool held = cvhome_console(!(pad.raw[0] & 0x10), !(pad.raw[1] & 0x10), pad.raw[1]);
+    if (!cvhome_step(&home, t, held)) return;
+    rom_ram[findex(CVHOME_NMI - 0x8000)] = perm_lut[0xC7];
+    home_at = t | 1;
+}
+
+static void home_task(uint32_t t) {
+    if (!home_at || home_forced || to_menu || (int32_t)(t - home_at) < CVHOME_FORCE_US) return;
+    home_forced = true;
+    for (uint32_t a = 2; a < 0x8000; a++) rom_ram[findex(a)] = perm_lut[0xC7];
+}
+#endif
+
 // the kernel's reports, one a frame of each kind
 static uint32_t seen[4], heard_at[4];
 
@@ -480,7 +511,11 @@ static void reports(uint32_t t) {
             continue;
         }
         bool was = pad.running;
-        if (!pad_report(&pad, a, t)) continue;
+        bool changed = pad_report(&pad, a, t);
+#if PSG_SYNTH_CHAINED
+        home_report(t);
+#endif
+        if (!changed) continue;
         snd_dirty = true;
         if (pad.pressed == 0) pad.running = !pad.running;  // keypad 0: as the left fire button
         if (pad.running != was) {
@@ -591,6 +626,9 @@ int main(void) {
         usblog_flush();
         usblog_screen(log1, log2, log_assert);
         reports(t);
+#if PSG_SYNTH_CHAINED
+        home_task(t);
+#endif
         if ((int32_t)(t - t_tick) >= 0) {   // envelopes, sweeps, vibrato, arpeggios
             t_tick += TICK_US;
             if ((int32_t)(t - t_tick) > 10 * TICK_US) t_tick = t + TICK_US;
