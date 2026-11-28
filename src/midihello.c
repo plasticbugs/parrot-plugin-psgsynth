@@ -55,6 +55,7 @@
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
 #include "hardware/structs/sio.h"
+#include "hardware/structs/busctrl.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 #include "tusb.h"
@@ -573,6 +574,9 @@ int main(void) {
     mbox_sound(&syn, mb);
     for (uint i = 0; i < MB_SIZE; i++) mb_put(i, mb[i]);
     __dmb();
+    // Core 1 answers the console. It goes first on the bus, so core 0 and DMA can't make a byte late.
+    busctrl_hw->priority = BUSCTRL_BUS_PRIORITY_PROC1_BITS;
+    while (!(busctrl_hw->priority_ack & BUSCTRL_BUS_PRIORITY_ACK_BITS)) tight_loop_contents();
     multicore_launch_core1(serve);
 #if PSG_SYNTH_CHAINED
     ht_mark(HT_Y_BOOT, timer_hw->timerawl, HM_SERVE, 0);
