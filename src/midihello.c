@@ -8,12 +8,12 @@
 //
 //   core 1  serves midihello.asm's 32K image to the console, exactly as
 //           cvcart_revc serves a ROM: one table lookup a read. It also
-//           notes the kernel's reports (mailbox.h): reads of $FF80-$FFFF
+//           notes the kernel's reports (mailbox.h): reads of $8F80-$8FFF
 //           whose address carries the message
 //   core 0  TinyUSB host + midi_host.c; MIDI -> synth.c -> the PSG bytes
-//           in a mailbox at $FF00 inside that image, which the kernel
+//           in a mailbox at $8F00 inside that image, which the kernel
 //           reads as ROM; the synth steps its envelopes every 2 ms; the
-//           screen drawn here and sent as VDP write lists at $A000
+//           screen drawn here and sent as VDP write lists at $9000
 //           (screen.c); MIDI clock out
 //
 // Two builds (CMakeLists.txt), both no_flash binaries that run from SRAM:
@@ -97,7 +97,7 @@ static volatile bool to_menu;               // core 1 -> core 0: RESET, the hand
 static uint32_t t_serve;                    // when core 1 started
 #endif
 
-// Reports: a read in $FF80-$FFFF (A7-A14 high, nCART low) counts once the
+// Reports: a read in $8F80-$8FFF (A7-A11 high, A12-A14 low) counts once the
 // pins have held still for 3 samples, as the console's address lines settle
 // at different times after nCART falls (see sdplayer.c). The report goes in
 // report[kind] (kind = A5 | A6 << 1, REPORT_KIND_*) and report_n[kind]
@@ -224,9 +224,14 @@ static void mailbox_setup(void) {
         fidx_lo[v] = (uint16_t)lo;
         if (v < 128) fidx_hi[v] = (uint16_t)hi;
     }
+    // the reports' window, REPORT_BASE-$8FFF (A7-A14 as REPORT_BASE has
+    // them: A7-A11 high, A12-A14 low), with nCART low
     win_val = 0;
-    for (uint l = 7; l < 15; l++) win_val |= 1u << line_gpio[l];
-    win_mask = win_val | NCART_BIT;
+    win_mask = NCART_BIT;
+    for (uint l = 7; l < 15; l++) {
+        win_mask |= 1u << line_gpio[l];
+        if ((REPORT_BASE - 0x8000u) >> l & 1) win_val |= 1u << line_gpio[l];
+    }
     a5_gpio = line_gpio[5];
     a6_gpio = line_gpio[6];
 }

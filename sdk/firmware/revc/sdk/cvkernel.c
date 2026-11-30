@@ -14,6 +14,13 @@
 #include "cvlaunch.h"
 #include "../sdplayer/htrace.h"
 #include "../midihello/mailbox.h"
+#include "cvscreen.h"                       // (and vdp.h: LIST_END)
+
+// the quiet layout: all the kernel reads in its own 8K ($8000-$9FFF), the
+// reports a window of 128 that core 1 tells by A7-A14
+_Static_assert(MB_BASE >= 0x8000 && MB_BASE + MB_SIZE == REPORT_BASE && (REPORT_BASE & 0x7F) == 0 &&
+               REPORT_BASE + 0x80 <= 0xA000 && LIST_BASE + LIST_SIZE <= 0xA000, "mailbox.h: the kernel's 8K");
+_Static_assert(CVS_LIST_MAX <= LIST_SIZE, "cvscreen.h: a list fits LIST");
 
 #define NCART_PIN   15
 #define NCART_BIT   (1u << NCART_PIN)
@@ -131,9 +138,14 @@ static void mailbox_setup(const uint8_t *addr_line, const uint8_t *data_bit) {
         fidx_lo[v] = (uint16_t)lo;
         if (v < 128) fidx_hi[v] = (uint16_t)hi;
     }
+    // the reports' window, REPORT_BASE-$8FFF (A7-A14 as REPORT_BASE has
+    // them: A7-A11 high, A12-A14 low), with nCART low
     win_val = 0;
-    for (uint l = 7; l < 15; l++) win_val |= 1u << line_gpio[l];
-    win_mask = win_val | NCART_BIT;
+    win_mask = NCART_BIT;
+    for (uint l = 7; l < 15; l++) {
+        win_mask |= 1u << line_gpio[l];
+        if ((REPORT_BASE - 0x8000u) >> l & 1) win_val |= 1u << line_gpio[l];
+    }
     a5_gpio = line_gpio[5];
     a6_gpio = line_gpio[6];
 }
@@ -163,6 +175,11 @@ void cvk_sound(const uint8_t snd[MB_SND_LEN]) {
 }
 
 void cvk_list(const uint8_t *list, size_t n, bool full, uint8_t seq) {
+    static const uint8_t none[1] = {LIST_END};
+    if (n > LIST_SIZE) {                    // it can't fit (cvs_update() makes none): the seq goes, nothing drawn
+        list = none;
+        n = 1;
+    }
     for (size_t i = 0; i < n; i++) rom_ram[findex(LIST_BASE - 0x8000 + i)] = perm_lut[list[i]];
     mb[MB_LIST_FULL] = full;
     mb[MB_LIST_SEQ] = seq;

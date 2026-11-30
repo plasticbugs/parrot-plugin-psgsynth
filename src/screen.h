@@ -27,7 +27,7 @@
 #include "ui.h"
 #include "vdp.h"
 
-#define SCREEN_LIST_MAX   8192          // a list's bytes: ~70 ms on the Z80
+#define SCREEN_LIST_MAX   4096          // a list's bytes, mailbox.h's LIST_SIZE: ~50 ms on the Z80
 #define SCREEN_TIMEOUT_US 1000000
 
 typedef struct {

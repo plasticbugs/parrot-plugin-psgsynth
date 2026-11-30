@@ -50,7 +50,7 @@ void cvk_note(const char *note);
 // (REPORT_KIND_*, mailbox.h) and A0-A5, or false if there's none new
 bool cvk_report(uint32_t now_us, int *kind, uint8_t *bits);
 
-// the mailbox ($FF00-$FF7F, mailbox.h): set bytes, then publish what
+// the mailbox ($8F00-$8F7F, mailbox.h): set bytes, then publish what
 // changed (the sequence numbers last)
 void cvk_mb(unsigned i, uint8_t v);
 void cvk_publish(void);
@@ -60,7 +60,9 @@ void cvk_publish(void);
 // four, and is what cvk_start() leaves
 void cvk_sound(const uint8_t snd[10]);
 extern const uint8_t cvk_silence[10];
-// a VDP write list at LIST_BASE, then its LIST_FULL and LIST_SEQ (published)
+// a VDP write list at LIST_BASE, then its LIST_FULL and LIST_SEQ (published).
+// n <= LIST_SIZE (4K, as cvs_update() makes them): a longer one isn't sent,
+// and the kernel gets an empty list with its seq
 void cvk_list(const uint8_t *list, size_t n, bool full, uint8_t seq);
 
 bool cvk_console_on(void);                 // the data outputs are driven
