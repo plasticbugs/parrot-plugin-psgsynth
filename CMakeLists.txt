@@ -98,7 +98,7 @@ set(MKCVP ${PARROTCART_SDK}/sdplayer/mkcvp.py)
 add_custom_command(
     OUTPUT ${GEN}/PSGSYNTH.CVP
     COMMAND python3 ${MKCVP} ${GEN}/psgsynth.uf2 ${GEN}/PSGSYNTH.CVP
-            --id parrotcart.psgsynth --name "PSG Synth" --version 1.0.4 --by "Parrot Cart"
+            --id parrotcart.psgsynth --name "PSG Synth" --version 1.0.5 --by "Parrot Cart"
             --uses usb-host --icon ${SYNTH_ICON} --readme ${SYNTH_README}
     DEPENDS psgsynth ${MKCVP} ${PARROTCART_SDK}/sdk/cvreadme.py ${SYNTH_ICON} ${SYNTH_README}
     COMMENT "Plugin file PSGSYNTH.CVP"

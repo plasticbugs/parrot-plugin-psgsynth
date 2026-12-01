@@ -7,3 +7,15 @@ also: core 1 (the bus loop) goes first on the chip's bus, so core 0 and
 DMA can't make a byte late: cvframes.c and cvkernel.c set it before
 they start core 1, as the plugin template's 5749d28 does (PSG Synth's
 own src/midihello.c does the same)
+
+also: USB pads and the USB host from the kit's main (031b13b):
+firmware/revc/sdk/xinput.c, xinput.h, cvpad_xi.h, cvpad.c, cvpad.h,
+hidpad.c and hidpad.h as the kit has them there (Xbox pads, HID pads
+such as the Logitech F310 read from the start), xinput.c in
+cvplugin.cmake's cvpad_use(), the cvpad.c line in README.md, and
+tinyusb/ (every interrupt endpoint polled on EPX in software, upstream
+TinyUSB befe85e0's RP2 host driver; a device replugged between two hub
+port reads found again; a port the hub keeps turning off given up on;
+SET_IDLE 32 ms for HID pads). PSG Synth builds only tinyusb/ of these:
+its MIDI host is src/midi_host.c, and it reads no pads. cvusb isn't here
+(this SDK is older than it), so cvpad.c is built without CVUSB
