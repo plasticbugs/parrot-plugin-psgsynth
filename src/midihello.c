@@ -44,7 +44,8 @@
 // cart running with the console off, and the outputs must stay off then.
 //
 // LED: solid while the console is on (blinks off for each note); slow blink
-// while waiting for the console.
+// while waiting for the console. Dark if the menu that started it has the
+// light off (1.18: the launch block's CVL_F_LIGHT_OFF).
 //
 // Debugging: TinyUSB's log (usblog.c) shows on the info page (keypad #: the
 // last two lines, and the first failed assertion) and is kept in flash for
@@ -69,6 +70,7 @@
 #include "handoff.h"
 #include "../sdplayer/htrace.h"
 #include "../sdk/cvhome.h"
+#include "../sdk/cvlaunch.h"
 #endif
 #include "screen.h"
 #include "synth.h"
@@ -561,6 +563,12 @@ int main(void) {
     for (uint p = PD_SHIFT; p < PD_SHIFT + 8; p++)
         gpio_init(p);                       // outputs only once watch() sees the console
     gpio_init(LED_PIN);
+#if PSG_SYNTH_CHAINED
+    // 1.18: the menu's light off. The LED's output enable held off by its
+    // override, so watch() lights nothing (and is as it was).
+    if (cvl_light_off(CVL_BLOCK))
+        hw_set_bits(&io_bank0_hw->io[LED_PIN].ctrl, GPIO_OVERRIDE_LOW << IO_BANK0_GPIO0_CTRL_OEOVER_LSB);
+#endif
 
     memcpy(rom_ram, rom_image, sizeof rom_ram);
     mailbox_setup();

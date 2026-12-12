@@ -11,6 +11,8 @@
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
 
+#include "cvclock.h"
+#include "cvhome.h"
 #include "cvlaunch.h"
 #include "../sdplayer/htrace.h"
 #include "../midihello/mailbox.h"
@@ -33,7 +35,7 @@ _Static_assert(CVS_LIST_MAX <= LIST_SIZE, "cvscreen.h: a list fits LIST");
 #define PARK_US     60000           // RESET: not parked this long after, the BIOS took the title path
 #define PARK_GIVE_UP_US 20000000    // ...and reboot into the menu anyway after this
 #define REPORT_GAP_US 5000          // the kernel reads each report twice: one a frame counts
-#define SETTLED 3
+#define SETTLED CVCLOCK_SCALE(3)      // samples (at 150 MHz: cvclock.h scales them to the plugin's clock)
 
 static uint8_t rom_ram[0x8000] __attribute__((aligned(4)));
 static uint8_t handoff_ram[0x8000] __attribute__((aligned(4)));   // handoff.asm, RST 0 past it
@@ -47,6 +49,7 @@ static uint8_t line_gpio[15];
 // $8000 (GP0-15 all low), settled: the BIOS reading the header. Within a
 // second of starting, that is the kernel booting; later, RESET.
 static bool __scratch_x("serve") __attribute__((noinline)) on_header(void) {
+    CVCLOCK_PAD(19);                        // (serve()'s sample to the first here: 19 cycles at 150 MHz)
     for (uint i = 0; i < SETTLED; i++)
         if (sio_hw->gpio_in & 0xffffu) return false;
     return timer_hw->timerawl - t_serve > BOOT_US;
@@ -65,7 +68,7 @@ static void __attribute__((noinline)) __not_in_flash_func(serve_traced)(const ui
         if (pins & NCART_BIT) { done = false; prev = ~0u; continue; }
         if (done) continue;
         if (pins != prev) { prev = pins; same = 0; continue; }
-        if (++same < 2) continue;
+        if (++same < CVCLOCK_SCALE(2)) continue;
         done = true;
         uint32_t off = ht_off(&ht_u, pins), t = timer_hw->timerawl;
         if (off == 0) {
@@ -190,7 +193,10 @@ void cvk_list(const uint8_t *list, size_t n, bool full, uint8_t seq) {
 // ---- reports --------------------------------------------------------------------------
 static uint32_t seen[4], heard_at[4];
 
+static volatile bool leaving;               // on the way back: the exit function runs, the tasks do nothing
+
 bool cvk_report(uint32_t t, int *kind, uint8_t *bits) {
+    if (leaving) return false;              // (core 1 has stopped)
     for (uint k = 0; k < 4; k++) {
         uint32_t c = report_n[k];
         if (c == seen[k]) continue;
@@ -226,7 +232,7 @@ void cvk_note(const char *s) {
 
 static inline void watch(uint32_t in, uint32_t t) {
     if (!(in & NCART_BIT) && driving && t - last_high > OFF_US)
-        for (int i = 0; i < 256 && !(in & NCART_BIT); i++) in = sio_hw->gpio_in;
+        for (int i = 0; i < CVCLOCK_SCALE(256) && !(in & NCART_BIT); i++) in = sio_hw->gpio_in;
     if (in & NCART_BIT) {
         last_high = t;
         if (!driving) {
@@ -246,28 +252,83 @@ static inline void watch(uint32_t in, uint32_t t) {
 }
 
 // the menu is the flash's boot image (a watchdog reboot is a normal boot);
-// the outputs go off first, so the parked console reads $00 until it's served
+// the outputs go off first, so the parked console reads $00 until it's served.
+// The plugin's exit function runs then, with the watchdog set to
+// CVK_EXIT_MS, so the reboot comes whatever it does (handoff.asm waits for
+// a title as long as it takes).
+static void (*on_exit)(void);
+void cvk_on_exit(void (*fn)(void)) { on_exit = fn; }
+
 static void __attribute__((noreturn)) to_menu_now(uint32_t why) {
     multicore_reset_core1();
     ht_mark(HT_Y_RESET, timer_hw->timerawl, HM_REBOOT, why);
     sio_hw->gpio_oe_clr = PD_MASK;
+    void (*fn)(void) = on_exit;
+    on_exit = NULL;                         // once, whatever it does
+    if (fn && !leaving) {
+        leaving = true;
+        watchdog_enable(CVK_EXIT_MS, true); // its time: then a normal boot, into the menu
+        fn();
+    }
     cvl_t *b = CVL_BLOCK;
     if (cvl_ok(b)) cvl_return(b, note[0] ? note : NULL);   // started by the menu: what to say
     watchdog_reboot(0, 0, 1);
     for (;;) tight_loop_contents();
 }
 
+// ---- back to the menu from the controllers (cvhome.h) ----------------------------------
+bool cvpad_held(uint32_t buttons) __attribute__((weak));   // cvpad.c, if the plugin has USB pads
+static cvhome_t home;
+static bool home_off, home_forced;
+static uint32_t t_home;
+
+void cvk_home(bool on) { home_off = !on; }
+
+// the kernel's last report of a kind, A0-A5 (cvk_report()'s bits), without taking it
+static uint8_t report_bits(uint32_t k) {
+    const uint32_t in = report[k];
+    uint8_t a = 0;
+    for (uint l = 0; l < 6; l++) if (in >> line_gpio[l] & 1) a |= (uint8_t)(1u << l);
+    return a;
+}
+
+// controller 1: the joystick report's A4 is the left fire, the keypad's the
+// right one (low = pressed), the keypad's A0-A3 its lines
+static bool console_held(void) {
+    if (!report_n[REPORT_KIND_JOY] || !report_n[REPORT_KIND_KEY]) return false;
+    const uint8_t j = report_bits(REPORT_KIND_JOY), k = report_bits(REPORT_KIND_KEY);
+    return cvhome_console(!(j & 0x10), !(k & 0x10), k);
+}
+
+static void home_task(uint32_t t) {
+    if (!t_home) {
+        if (home_off) return;
+        const bool held = console_held() || (cvpad_held && cvpad_held(CVHOME_PAD));
+        if (!cvhome_step(&home, t, held)) return;
+        t_home = t | 1;
+        rom_ram[findex(CVHOME_NMI - 0x8000)] = perm_lut[0xC7];  // the next NMI restarts the BIOS
+        ht_mark(HT_Y_BOOT, t, HM_RESET, 1);
+    } else if (!home_forced && t - t_home > CVHOME_FORCE_US) {
+        home_forced = true;                 // no NMI: RST 0 wherever it runs; the header stays 55 AA
+        for (uint32_t a = 2; a < sizeof rom_ram; a++) rom_ram[findex(a)] = perm_lut[0xC7];
+    }
+}
+
 static uint32_t t_menu;
 static bool titled;
 
 void cvk_task(uint32_t t) {
+    if (leaving) return;                    // (the exit function calls it)
     watch(sio_hw->gpio_in, t);
     if (to_menu && !t_menu) {
         t_menu = t | 1;
         ht_mark(HT_Y_RESET, t, HM_RESET, 0);
     }
     if (console_off) to_menu_now(1);
-    if (!t_menu) return;
+    if (!t_menu) {
+        if (driving) home_task(t);
+        return;
+    }
     int32_t since = (int32_t)(t - t_menu);
     if (parked) {
         ht_mark(HT_Y_RESET, t, HM_PARKED, 0);
@@ -293,6 +354,10 @@ void cvk_start(const cvk_config_t *c) {
     for (uint p = PD_SHIFT; p < PD_SHIFT + 8; p++)
         gpio_init(p);                       // outputs only once watch() sees the console
     gpio_init(LED_PIN);
+    // 1.18: the menu's light off. The LED's output enable held off by its
+    // override, so watch() lights nothing (and is as it was).
+    if (cvl_light_off(CVL_BLOCK))
+        hw_set_bits(&io_bank0_hw->io[LED_PIN].ctrl, GPIO_OVERRIDE_LOW << IO_BANK0_GPIO0_CTRL_OEOVER_LSB);
     memcpy(rom_ram, c->image, sizeof rom_ram);
     mailbox_setup(c->addr_line, c->data_bit);
     memset(handoff_ram, perm_lut[0xC7], sizeof handoff_ram);

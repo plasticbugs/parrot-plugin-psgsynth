@@ -1,21 +1,86 @@
-commit b766ee3
-date   2026-11-17T02:05:18-08:00
-about  Pin order in hw3/pins.py, so the public SDK needn't carry the netlist
-copied 2026-11-17T07:12:03Z by tools/update-sdk.sh
+commit dd1569b0e8ca745f0fb402ac809a4fc214188c8c
+date   2026-12-11T21:28:02-08:00
+about  Merge branch colourbw: the converter's Color detail look, sizes and new style
+copied 2026-12-12T05:30:51Z by tools/update-sdk.sh
 
-also: core 1 (the bus loop) goes first on the chip's bus, so core 0 and
-DMA can't make a byte late: cvframes.c and cvkernel.c set it before
-they start core 1, as the plugin template's 5749d28 does (PSG Synth's
-own src/midihello.c does the same)
+dd1569b is the cart's main with firmware 1.18. Since the last copy (4070e7f)
+it brought: the pad table (cvpadtab.c/.h, padtable.txt, mkpadtable.py; the
+launch block's cvt_t at 0x3F8, api 2), the Switch 2 Pro Controller
+(sw2pro.c/.h) and the Switch pads' player lights (swpro.c), the Light
+setting (cvlaunch.h's CVL_F_LIGHT_OFF and cvl_light_off(), and the LED kept
+dark at the start of cvkernel.c and cvframes.c), cvpad.c on the pico-sdk's
+TinyUSB 0.18 again (XFER_ABORTED), files in more than 1,024 pieces
+(fsro.c/.h), CVL_BACK_PIN and CVL_BACK_LIST, and the SDK's tests for the pad
+table (test/run.sh, test/cvpadtab_test.c). These were the kit's own before
+and are on the cart's main now: Xbox pads (xinput.c/.h, cvpad_xi.h) and
+TinyUSB's EPX polling, NEEDS (cvneed.c), USES dips in mkcvp.py, the quiet
+layout of both kernels, the controllers' way back (cvhome.h),
+CVL_BACK_GROUP, and cvsd.h's comment.
 
-also: USB pads and the USB host from the kit's main (031b13b):
-firmware/revc/sdk/xinput.c, xinput.h, cvpad_xi.h, cvpad.c, cvpad.h,
-hidpad.c and hidpad.h as the kit has them there (Xbox pads, HID pads
-such as the Logitech F310 read from the start), xinput.c in
-cvplugin.cmake's cvpad_use(), the cvpad.c line in README.md, and
-tinyusb/ (every interrupt endpoint polled on EPX in software, upstream
-TinyUSB befe85e0's RP2 host driver; a device replugged between two hub
-port reads found again; a port the hub keeps turning off given up on;
-SET_IDLE 32 ms for HID pads). PSG Synth builds only tinyusb/ of these:
-its MIDI host is src/midi_host.c, and it reads no pads. cvusb isn't here
-(this SDK is older than it), so cvpad.c is built without CVUSB
+To update, run tools/update-sdk.sh and then put these back. A three-way
+merge, with the last copy's commit as the base, keeps them.
+
+also, from elsewhere:
+  firmware/revc/sdk/cvscale.c, cvscale.h, test/cvscale_test.c
+      the 3/4 scaler, from the Pac-Man branch at 88872e0 (4a17e6e and
+      88872e0; Donkey Kong d180697 has the same files), not on the cart's
+      main
+  firmware/revc/sdk/README.md
+      dd1569b's, with the rows and notes for the kit's own parts below
+      (cvscale, cvclock, CONTROLLER2, the exit functions' time, the USB
+      code at -Os and its cost table, measured again for 1.18)
+  firmware/revc/sdk/cvedit.c
+      the kit's own: dd1569b's with GCC's Linux truncation warnings fixed
+      (kit commits 43d0bf4, 1d38641)
+  firmware/revc/midihello/font8.h
+      the kit's own: dd1569b's with '_' drawn (it was a second '?'), for
+      MAME's ROM names
+  firmware/revc/sdk/swzip.c, swzip.h
+      the kit's own (a6d2802): a small zip reader for an arcade game's ROMs
+  gbcv/kernel/gbkernel.asm, firmware/revc/sdk/cvframes.c/.h, cvfserve.S,
+  cvplugin.cmake, README.md and test/cvframes_sim.py
+      the kit's own (97b3228): controller 2 for frame plugins
+      (cvframes_controller2(), parrotcart_frames(... CONTROLLER2),
+      cvf_input2()), the kernel assembled with -DCONTROLLER2
+  firmware/revc/sdk/cvkernel.c/.h, cvframes.c/.h and README.md
+      the kit's own: cvk_on_exit() for the screen kernel, and both exit
+      functions bounded by the watchdog (CVK_EXIT_MS, CVF_EXIT_MS), with
+      the task functions doing nothing while one runs. Not in the cart's
+      repository yet: put it there before the next tools/update-sdk.sh
+  firmware/revc/sdk/cvclock.c, cvclock.h, CLOCK.md, test/clock.sh,
+  test/busloop/, test/cvkernel_sim.py, and in cvfserve.S, cvframes.c,
+  cvkernel.c, cvpsram.c, cvxip.c/.h, cvplugin.cmake, README.md,
+  test/cvframes_sim.py and sdplayer/test/cvserve_sim.py
+      CLOCK 200 (cvcart_plugin): the clock set before main() and the bus
+      loops timed for it, from the cart's clock200 branch (78e802f), not on
+      the cart's main. test/cvkernel_sim.py (the screen kernel's bus model)
+      came with the quiet screen kernel and is only in the kit
+  firmware/revc/sdk/cvplugin.cmake
+      the kit's own: cvusb_small() and CVUSB_OPTIMIZE (-Os by default),
+      TinyUSB's sources and the SDK's USB files built for size, from
+      cvpad_use() and cvcart_features(); CVPAD_SOURCES, the one list of
+      the pad files (cvpad.c, swpro.c, sw2pro.c, cvpadtab.c, hidpad.c,
+      xinput.c) that both use and a plugin can name; and the dips line in
+      the USES comment. Not in the cart's repository yet: put it there
+      before the next tools/update-sdk.sh
+  firmware/revc/sdk/cvplayers.h, cvinput.h, README.md and
+  test/cvusb_test.c
+      the kit's own: which player each USB pad is (Select and R, Select
+      and L), and in.pad, the pad cvinput.h takes for player 1. Not in the
+      cart's repository yet: put it there before the next
+      tools/update-sdk.sh
+  firmware/revc/sdk/reserve.ld, cvplugin.cmake and README.md
+      the kit's own: ROOM, the RAM a plugin takes when it starts, checked
+      at the link. Not in the cart's repository yet
+
+This repository's copy is the starter kit's sdk/ at 113259f
+(https://github.com/plasticbugs/parrot-plugin-template, branch sdk-118:
+firmware 1.18's SDK), copied 2026-12-11. sdk/README.md and sdk/LICENSE
+are this repository's.
+
+PSG Synth builds only a part of it: the screen kernel and handoff
+(midihello/), cvhome.h, cvlaunch.h (cvl_light_off(), so the LED stays
+dark when the menu's Light is off), tinyusb/ for its USB host with its own
+src/tusb_config.h, and mkcvp.py with cvreadme.py for the .CVP. Its MIDI
+host is src/midi_host.c, and it reads no pads, so the pad table and cvusb
+aren't built.
