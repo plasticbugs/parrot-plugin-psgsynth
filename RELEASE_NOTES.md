@@ -1,6 +1,5 @@
-Changes since 1.0.3:
+Changes since 1.0.5:
 
-- Fixes the stray lines and screen glitches on consoles without the Super Game Module.
-- USB hubs are now polled in software, the fix that got some USB pads working behind a hub. A MIDI keyboard on a hub is found again when you unplug it and plug it straight back in.
+- When the cart's light is turned off in the menu (firmware 1.18), it stays off while you play.
 
-Source: https://github.com/plasticbugs/parrot-plugin-psgsynth/tree/v1.0.5
+Source: https://github.com/plasticbugs/parrot-plugin-psgsynth/tree/v1.0.6
